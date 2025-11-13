@@ -1,12 +1,22 @@
 <?php
 include 'db_connect.php';
 
-$sql = "ALTER TABLE customer ADD COLUMN verification_code VARCHAR(6) DEFAULT NULL, ADD COLUMN is_verified TINYINT(1) DEFAULT 0";
+// Add status column to reservation table
+$sql1 = "ALTER TABLE reservation ADD COLUMN status ENUM('pending', 'confirmed', 'cancelled') DEFAULT 'pending'";
 
-if ($conn->query($sql) === TRUE) {
-    echo "Table altered successfully";
+if ($conn->query($sql1) === TRUE) {
+    echo "Reservation table altered successfully - added status column\n";
 } else {
-    echo "Error altering table: " . $conn->error;
+    echo "Error altering reservation table: " . $conn->error . "\n";
+}
+
+// Add description and cuisine_type columns to restaurant table
+$sql2 = "ALTER TABLE restaurant ADD COLUMN description TEXT DEFAULT NULL, ADD COLUMN cuisine_type VARCHAR(100) DEFAULT NULL";
+
+if ($conn->query($sql2) === TRUE) {
+    echo "Restaurant table altered successfully - added description and cuisine_type columns\n";
+} else {
+    echo "Error altering restaurant table: " . $conn->error . "\n";
 }
 
 $conn->close();

@@ -3,7 +3,6 @@ ob_start();
 session_start();
 include 'db_connect.php';
 
-// PHPMailer Autoload (assuming it's installed via Composer)
 require 'vendor/autoload.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
@@ -18,8 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit();
     }
 
-    // Check if email exists in the database and is verified
-    $stmt = $conn->prepare("SELECT customer_id FROM customer WHERE email = ? AND is_verified = 1");
+    // Check if email exists (no longer requires is_verified = 1)
+    $stmt = $conn->prepare("SELECT customer_id FROM customer WHERE email = ?");
     $stmt->bind_param("s", $email);
     $stmt->execute();
     $result = $stmt->get_result();
@@ -37,39 +36,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Send verification email
         $mail = new PHPMailer(true);
         try {
-            //Server settings
+            // Server settings
             $mail->isSMTP();
-            $mail->Host       = 'smtp.gmail.com'; // Specify your SMTP server
+            $mail->Host       = 'smtp.gmail.com';
             $mail->SMTPAuth   = true;
-            $mail->Username   = 'helinxml@gmail.com'; // SMTP username
-            $mail->Password   = 'dqsscudldmvqapay';   // SMTP password
+            $mail->Username   = 'helinxml@gmail.com'; // Replace with your email
+            $mail->Password   = 'dqsscudldmvqapay';   // App password, not normal password
             $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
             $mail->Port       = 587;
 
-            //Recipients
-            $mail->setFrom('no-reply@eattogo.com', 'Eat To Go');
+            // Recipients
+            $mail->setFrom('helinxml@gmail.com', 'Eat To Go');
             $mail->addAddress($email);
 
             // Content
             $mail->isHTML(true);
             $mail->Subject = 'Password Reset Verification Code';
-            $mail->Body    = '<p>Your password reset verification code is: <strong>' . $verification_code . '</strong></p><p>Please enter this code on the verification page to reset your password.</p>';
-            $mail->AltBody = 'Your password reset verification code is: ' . $verification_code . '. Please enter this code on the verification page to reset your password.';
+            $mail->Body    = '
+                <p>Your password reset verification code is:</p>
+                <h2 style="color:#FFCE1B; font-size:22px;">' . $verification_code . '</h2>
+                <p>Please enter this code on the verification page to reset your password.</p>
+            ';
+            $mail->AltBody = 'Your password reset verification code is: ' . $verification_code;
 
             $mail->send();
+
+            $_SESSION['email_for_reset'] = $email;
+            $_SESSION['success'] = 'A verification code has been sent to your email address.';
+            header('Location: verify_reset_code.php');
+            exit();
         } catch (Exception $e) {
             error_log("Mailer Error: {$mail->ErrorInfo}");
-            $_SESSION['error'] = "Message could not be sent. Please try again later.";
+            $_SESSION['error'] = 'Unable to send email. Please try again later.';
             header('Location: reset_password.php');
             exit();
         }
-
-        $_SESSION['email_for_reset'] = $email; // Store email to use in verification page
-        $_SESSION['success'] = 'A verification code has been sent to your email address.';
-        header('Location: verify_reset_code.php');
-        exit();
     } else {
-        $_SESSION['error'] = 'No verified account found with that email address. Please verify your email first.';
+        $_SESSION['error'] = 'No account found with that email address.';
         header('Location: reset_password.php');
         exit();
     }
@@ -77,5 +80,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: reset_password.php');
     exit();
 }
+
 $conn->close();
 ?>

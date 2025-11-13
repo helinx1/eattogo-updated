@@ -100,9 +100,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     body {
       margin: 0;
       font-family: "Poppins", sans-serif;
-      height: 100vh;
+      min-height: 100vh;
       position: relative;
-      overflow: hidden;
+      overflow: auto;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -116,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       left: 0;
       width: 100%;
       height: 100%;
-      background: url("images/bg2.jpg") no-repeat center center fixed;
+      background: url("images/bg3.jpg") no-repeat center center fixed;
       background-size: cover;
       filter: blur(8px);
       z-index: -1;
@@ -129,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       left: 0;
       width: 100%;
       height: 100%;
-      background-color: rgba(255, 255, 255, 0.1);
+      background-color: rgba(0, 0, 0, 0.39);
       z-index: -1;
     }
 

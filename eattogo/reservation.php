@@ -96,6 +96,11 @@ if ($specialStatus !== "None") {
       background: rgba(0,0,0,0.25);
     }
 
+    select option {
+      background: rgba(0,0,0,0.8);
+      color: #fff;
+    }
+
     label {
       font-size: 0.9rem;
       color: #fff;
@@ -181,19 +186,67 @@ if ($specialStatus !== "None") {
       color: #fff;
     }
   </style>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      // Populate date dropdown with present and future dates (next 30 days)
+      const dateSelect = document.getElementById('date');
+      const today = new Date();
+      for (let i = 0; i < 30; i++) {
+        const date = new Date(today);
+        date.setDate(today.getDate() + i);
+        const dateString = date.toISOString().split('T')[0];
+        const displayDate = date.toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric'
+        });
+        const option = document.createElement('option');
+        option.value = dateString;
+        option.textContent = displayDate;
+        dateSelect.appendChild(option);
+      }
+
+      // Populate time dropdown from 9:00 AM to 10:00 PM in 30-minute intervals
+      const timeSelect = document.getElementById('time');
+      const startTime = 9 * 60; // 9:00 AM in minutes
+      const endTime = 22 * 60; // 10:00 PM in minutes
+      for (let minutes = startTime; minutes <= endTime; minutes += 30) {
+        const hours = Math.floor(minutes / 60);
+        const mins = minutes % 60;
+        const timeString = `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
+        const displayTime = new Date(`2000-01-01T${timeString}`).toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        });
+        const option = document.createElement('option');
+        option.value = timeString;
+        option.textContent = displayTime;
+        timeSelect.appendChild(option);
+      }
+    });
+  </script>
 </head>
 <body>
   <div class="reservation-container">
     <h2>Reservation</h2>
     <form action="reservation_details.php" method="POST">
       <label for="date">Date:</label>
-      <input type="date" name="date" id="date" required>
+      <input type="date" name="date" id="date" min="<?php echo date('Y-m-d'); ?>" required>
 
       <label for="time">Time:</label>
-      <input type="time" name="time" id="time" required>
+      <select name="time" id="time" required>
+        <option value="">Select Time</option>
+      </select>
 
       <label for="people">Number of People:</label>
-      <input type="number" name="people" id="people" min="1" required>
+      <select name="people" id="people" required>
+        <option value="">Select Number</option>
+        <?php for ($i = 1; $i <= 20; $i++): ?>
+          <option value="<?php echo $i; ?>"><?php echo $i; ?></option>
+        <?php endfor; ?>
+      </select>
 
       <div class="parking-row">
         <label>Parking Required:</label>

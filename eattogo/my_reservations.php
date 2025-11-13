@@ -11,13 +11,10 @@ $customer_id = $_SESSION['customer_id'];
 
 // Fetch user's reservations
 $stmt = $conn->prepare("
-  SELECT r.reservation_id, r.reservation_date, r.reservation_time, r.number_of_people, r.dietary_needs, r.parking_required, r.discount_type,
-         res.name AS restaurant_name, res.location, res.phone_number,
-         o.order_id, p.total_amount, p.method_of_payment
+  SELECT r.reservation_id, r.status, r.reservation_date, r.reservation_time,
+         res.name AS restaurant_name
   FROM reservation r
   JOIN restaurant res ON r.restaurant_id = res.restaurant_id
-  LEFT JOIN orders o ON r.reservation_id = o.reservation_id
-  LEFT JOIN payment p ON o.order_id = p.order_id
   WHERE r.customer_id = ?
   ORDER BY r.reservation_date DESC, r.reservation_time DESC
 ");
@@ -27,6 +24,14 @@ $result = $stmt->get_result();
 $reservations = $result->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 $conn->close();
+
+// Convert time to 12-hour format
+function convertTo12Hour($time_str) {
+  $dt = DateTime::createFromFormat('H:i:s', $time_str);
+  if ($dt) return $dt->format('g:i A');
+  $ts = strtotime($time_str);
+  return $ts ? date('g:i A', $ts) : $time_str;
+}
 ?>
 
 <!DOCTYPE html>
@@ -37,40 +42,36 @@ $conn->close();
   <title>My Reservations - Eat To Go</title>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500&display=swap" rel="stylesheet">
   <style>
-    body {
+    /* ✅ Reset and Base Setup */
+    * {
       margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      overflow-x: hidden;
+    }
+
+    body {
       font-family: "Poppins", sans-serif;
-      height: 100vh;
       color: #fff;
-      position: relative;
-      overflow: hidden;
-      padding-top: 80px;
+      background: 
+        linear-gradient(rgba(0,0,0,0.45), rgba(0,0,0,0.45)),
+        url("images/bg1.jpg") no-repeat center center / cover;
+      background-attachment: fixed;
+      min-height: 100vh;
+      overflow-x: hidden;
+      margin: 0;
+      padding: 80px 0 0; /* create space for navbar */
     }
 
-    body::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: url("images/bg1.jpg") no-repeat center center fixed;
-      background-size: cover;
-      filter: blur(8px);
-      z-index: -1;
+    body::-webkit-scrollbar {
+      display: none;
     }
 
-    body::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background-color: rgba(0, 0, 0, 0.39);
-      z-index: -1;
-    }
-
+    /* ✅ Navbar */
     .navbar {
       position: fixed;
       top: 0;
@@ -82,21 +83,22 @@ $conn->close();
       justify-content: space-between;
       padding: 0 32px;
       z-index: 1000;
-      background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
-      backdrop-filter: blur(18px) saturate(140%);
+      background: rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(12px) saturate(140%);
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
       box-shadow: 0 4px 12px rgba(0,0,0,0.3);
     }
 
     .navbar .logo img {
-      width: 300px;
-      height: 200px;
+      width: 180px;
+      height: auto;
       object-fit: contain;
     }
 
-    .navbar .nav-links {
+    .nav-links {
       display: flex;
       gap: 25px;
+      align-items: center;
     }
 
     .navbar a {
@@ -113,49 +115,122 @@ $conn->close();
       background: rgba(255, 255, 255, 0.2);
     }
 
+    /* ✅ Container */
     .container {
-      max-width: 1200px;
-      margin: 40px auto;
-      padding: 20px;
+      max-width: 1100px;
+      margin: 40px auto 80px;
+      padding: 0 20px;
     }
 
     h1 {
       text-align: center;
       color: #FFCE1B;
       margin-bottom: 30px;
+      font-size: 2rem;
     }
 
+    /* ✅ Reservation Card */
     .reservation-card {
-      background: linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03));
-      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 16px;
       padding: 20px;
       margin-bottom: 20px;
-      backdrop-filter: blur(18px) saturate(140%);
+      backdrop-filter: blur(12px) saturate(140%);
       box-shadow: 0 8px 24px rgba(0,0,0,0.4);
     }
 
     .reservation-card h3 {
       color: #FFCE1B;
       margin-bottom: 10px;
+      font-size: 1.3rem;
     }
 
     .reservation-card p {
       margin: 5px 0;
       color: rgba(255,255,255,0.9);
+      font-size: 0.95rem;
+    }
+
+    .status {
+      font-weight: bold;
+      padding: 4px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      font-size: 0.9rem;
+    }
+
+    .status.pending {
+      background-color: rgba(255, 193, 7, 0.2);
+      color: #FFCE1B;
+    }
+
+    .status.confirmed {
+      background-color: rgba(40, 167, 69, 0.2);
+      color: #28a745;
+    }
+
+    .status.cancelled {
+      background-color: rgba(220, 53, 69, 0.2);
+      color: #dc3545;
+    }
+
+    .actions {
+      margin-top: 15px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 0.9rem;
+      transition: all 0.3s ease;
+      display: inline-block;
+      border: none;
+      cursor: pointer;
+    }
+
+    .btn.view-details,
+    .btn.modify,
+    .btn.cancel {
+      background: linear-gradient(90deg, rgba(255,209,102,0.98), rgba(255,180,55,0.95));
+      color: #2a2a2a;
+    }
+
+    .btn:hover {
+      transform: scale(1.05);
+      background: linear-gradient(90deg, rgba(255,180,55,0.95), rgba(255,209,102,0.98));
     }
 
     .no-reservations {
       text-align: center;
       color: rgba(255,255,255,0.7);
       font-size: 1.2rem;
+      margin-top: 60px;
+    }
+
+    /* ✅ Footer */
+    footer {
+      text-align: center;
+      color: rgba(255,255,255,0.7);
+      padding: 20px;
+      font-size: 0.9rem;
+      border-top: 1px solid rgba(255,255,255,0.1);
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(10px);
+      position: relative;
     }
   </style>
 </head>
+
 <body>
   <div class="navbar">
     <div class="logo">
-      <img src="images/logo.png" alt="logo">
+      <img src="images/logo.png" alt="Eat To Go">
     </div>
     <div class="nav-links">
       <a href="home.php">Home</a>
@@ -170,22 +245,32 @@ $conn->close();
     <?php else: ?>
       <?php foreach ($reservations as $reservation): ?>
         <div class="reservation-card">
-          <h3><?php echo htmlspecialchars($reservation['restaurant_name']); ?></h3>
-          <p><strong>Location:</strong> <?php echo htmlspecialchars($reservation['location']); ?></p>
-          <p><strong>Phone:</strong> <?php echo htmlspecialchars($reservation['phone_number']); ?></p>
+          <h3><?php echo htmlspecialchars($reservation['restaurant_name']); ?> - ID: RES-<?php echo str_pad($reservation['reservation_id'], 3, '0', STR_PAD_LEFT); ?></h3>
+          <p><strong>Status:</strong> 
+            <span class="status <?php echo strtolower($reservation['status']); ?>">
+              <?php echo htmlspecialchars(ucfirst($reservation['status'])); ?>
+            </span>
+          </p>
           <p><strong>Date:</strong> <?php echo htmlspecialchars($reservation['reservation_date']); ?></p>
-          <p><strong>Time:</strong> <?php echo htmlspecialchars($reservation['reservation_time']); ?></p>
-          <p><strong>Number of People:</strong> <?php echo htmlspecialchars($reservation['number_of_people']); ?></p>
-          <p><strong>Dietary Needs:</strong> <?php echo htmlspecialchars($reservation['dietary_needs']); ?></p>
-          <p><strong>Parking Required:</strong> <?php echo $reservation['parking_required'] ? 'Yes' : 'No'; ?></p>
-          <p><strong>Discount Type:</strong> <?php echo htmlspecialchars($reservation['discount_type']); ?></p>
-          <?php if ($reservation['total_amount']): ?>
-            <p><strong>Total Amount:</strong> ₱<?php echo number_format($reservation['total_amount'], 2); ?></p>
-            <p><strong>Payment Method:</strong> <?php echo htmlspecialchars($reservation['method_of_payment']); ?></p>
-          <?php endif; ?>
+          <p><strong>Time:</strong> <?php echo htmlspecialchars(convertTo12Hour($reservation['reservation_time'])); ?></p>
+
+          <div class="actions">
+            <a href="reservation_details.php?id=<?php echo $reservation['reservation_id']; ?>" class="btn view-details">View Full Details</a>
+            <?php if ($reservation['status'] !== 'cancelled'): ?>
+              <a href="modify_reservation.php?id=<?php echo $reservation['reservation_id']; ?>" class="btn modify">Modify</a>
+              <form action="cancel_reservation.php" method="POST" style="display:inline;">
+                <input type="hidden" name="reservation_id" value="<?php echo $reservation['reservation_id']; ?>">
+                <button type="submit" class="btn cancel" onclick="return confirm('Are you sure you want to cancel this reservation?')">Cancel</button>
+              </form>
+            <?php endif; ?>
+          </div>
         </div>
       <?php endforeach; ?>
     <?php endif; ?>
   </div>
+
+  <footer>
+    &copy; <?php echo date('Y'); ?> Eat To Go. All Rights Reserved.
+  </footer>
 </body>
 </html>

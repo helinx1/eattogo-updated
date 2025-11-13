@@ -7,42 +7,69 @@ if (!isset($_SESSION['customer_id'])) {
 
 include 'db_connect.php';
 
-// Get restaurant info from URL (e.g. home.php?res_id=1)
-if (isset($_GET['res_id'])) {
-    $_SESSION['restaurant_id'] = $_GET['res_id'];
-}
+// Check if viewing existing reservation details
+$reservation_id = isset($_GET['id']) ? intval($_GET['id']) : null;
+$reservation = null;
 
-// Get reservation form data from POST
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-  $_SESSION['reservation_date'] = $_POST['date'];
-  $_SESSION['reservation_time'] = $_POST['time'];
-  $_SESSION['number_of_people'] = $_POST['people'];
-  $_SESSION['parking_required'] = $_POST['parking'];
-  $dietary = isset($_POST['dietary']) ? trim($_POST['dietary']) : '';
-  if ($dietary === '') {
-    $dietary = 'None';
+if ($reservation_id) {
+  // Fetch existing reservation details
+  $stmt = $conn->prepare("
+    SELECT r.*, res.name AS restaurant_name, res.location, res.phone_number, res.description, res.cuisine_type,
+           o.order_id, p.total_amount, p.method_of_payment
+    FROM reservation r
+    JOIN restaurant res ON r.restaurant_id = res.restaurant_id
+    LEFT JOIN orders o ON r.reservation_id = o.reservation_id
+    LEFT JOIN payment p ON o.order_id = p.order_id
+    WHERE r.reservation_id = ? AND r.customer_id = ?
+  ");
+  $stmt->bind_param("ii", $reservation_id, $_SESSION['customer_id']);
+  $stmt->execute();
+  $result = $stmt->get_result();
+  if ($result->num_rows > 0) {
+    $reservation = $result->fetch_assoc();
+  } else {
+    header("Location: my_reservations.php");
+    exit();
   }
-  $_SESSION['dietary_needs'] = $dietary;
-  $_SESSION['discount_type'] = $_POST['discount'];
-}
+  $stmt->close();
+} else {
+  // Get restaurant info from URL (e.g. home.php?res_id=1)
+  if (isset($_GET['res_id'])) {
+      $_SESSION['restaurant_id'] = $_GET['res_id'];
+  }
 
-// Fetch restaurant details from DB
-$restaurant_id = $_SESSION['restaurant_id'] ?? null;
-$restaurant = null;
+  // Get reservation form data from POST
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $_SESSION['reservation_date'] = $_POST['date'];
+    $_SESSION['reservation_time'] = $_POST['time'];
+    $_SESSION['number_of_people'] = $_POST['people'];
+    $_SESSION['parking_required'] = $_POST['parking'];
+    $dietary = isset($_POST['dietary']) ? trim($_POST['dietary']) : '';
+    if ($dietary === '') {
+      $dietary = 'None';
+    }
+    $_SESSION['dietary_needs'] = $dietary;
+    $_SESSION['discount_type'] = $_POST['discount'];
+  }
 
-if ($restaurant_id) {
-    $stmt = $conn->prepare("SELECT * FROM restaurant WHERE restaurant_id = ?");
-    $stmt->bind_param("i", $restaurant_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    $restaurant = $result->fetch_assoc();
-    $stmt->close();
+  // Fetch restaurant details from DB
+  $restaurant_id = $_SESSION['restaurant_id'] ?? null;
+  $restaurant = null;
+
+  if ($restaurant_id) {
+      $stmt = $conn->prepare("SELECT * FROM restaurant WHERE restaurant_id = ?");
+      $stmt->bind_param("i", $restaurant_id);
+      $stmt->execute();
+      $result = $stmt->get_result();
+      $restaurant = $result->fetch_assoc();
+      $stmt->close();
+  }
 }
 
 // Prepare a display-friendly time (convert 24-hour "HH:MM" to 12-hour with AM/PM)
 $display_time = '';
-if (!empty($_SESSION['reservation_time'])) {
-  $time_str = $_SESSION['reservation_time'];
+$time_str = $reservation ? $reservation['reservation_time'] : ($_SESSION['reservation_time'] ?? '');
+if (!empty($time_str)) {
   // Try parsing as 24-hour time first
   $dt = DateTime::createFromFormat('H:i', $time_str);
   if ($dt && $dt->format('H:i') === $time_str) {
@@ -71,10 +98,11 @@ if (!empty($_SESSION['reservation_time'])) {
     body {
       margin: 0;
       font-family: "Poppins", sans-serif;
-      height: 100vh;
-      position: relative;
-      overflow: hidden;
+      min-height: 100vh;
       color: #fff;
+      position: relative;
+      overflow: auto;
+      padding-top: 80px;
     }
 
     body::before {
@@ -83,9 +111,10 @@ if (!empty($_SESSION['reservation_time'])) {
       top: 0;
       left: 0;
       width: 100%;
-      height: 100%;
-      background: url("images/bg2.jpg") no-repeat center center fixed;
+      height: 100vh;
+      background: url("images/bg1.jpg") no-repeat center center;
       background-size: cover;
+      background-attachment: fixed;
       filter: blur(8px);
       z-index: -1;
     }
@@ -96,8 +125,8 @@ if (!empty($_SESSION['reservation_time'])) {
       top: 0;
       left: 0;
       width: 100%;
-      height: 100%;
-      background-color: rgba(255, 255, 255, 0.1);
+      height: 100vh;
+      background-color: rgba(0, 0, 0, 0.39);
       z-index: -1;
     }
 
@@ -107,7 +136,7 @@ if (!empty($_SESSION['reservation_time'])) {
       padding: 26px 28px;
       border-radius: 16px;
       color: #fff;
-      background: linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+      background: linear-gradient(135deg, rgba(255,255,255,0.06), #520d0c9d);
       border: 1px solid rgba(255,255,255,0.12);
       -webkit-backdrop-filter: blur(18px) saturate(140%);
       backdrop-filter: blur(18px) saturate(140%);
@@ -199,6 +228,29 @@ if (!empty($_SESSION['reservation_time'])) {
       transform: translateY(-2px);
       box-shadow: 0 12px 30px rgba(255,160,30,0.2), 0 2px 6px rgba(0,0,0,0.28) inset;
     }
+
+    .status {
+      font-weight: bold;
+      padding: 4px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      font-size: 0.9rem;
+    }
+
+    .status.pending {
+      background-color: rgba(255, 193, 7, 0.2);
+      color: #FFCE1B;
+    }
+
+    .status.confirmed {
+      background-color: rgba(40, 167, 69, 0.2);
+      color: #28a745;
+    }
+
+    .status.cancelled {
+      background-color: rgba(220, 53, 69, 0.2);
+      color: #dc3545;
+    }
   </style>
 </head>
 <body>
@@ -206,20 +258,41 @@ if (!empty($_SESSION['reservation_time'])) {
     <h2>Reservation</h2>
 
     <div class="info">
-      <p><strong>Restaurant:</strong> <?php echo htmlspecialchars($restaurant['name'] ?? 'Unknown'); ?></p>
-      <p><strong>Location:</strong> <?php echo htmlspecialchars($restaurant['location'] ?? 'N/A'); ?></p>
-      <p><strong>Phone:</strong> <?php echo htmlspecialchars($restaurant['phone_number'] ?? 'N/A'); ?></p>
-      <p><strong>Date:</strong> <?php echo htmlspecialchars($_SESSION['reservation_date']); ?></p>
+      <?php if ($reservation): ?>
+        <p><strong>Reservation ID:</strong> RES-<?php echo str_pad($reservation['reservation_id'], 3, '0', STR_PAD_LEFT); ?></p>
+        <p><strong>Status:</strong> <span class="status <?php echo strtolower($reservation['status']); ?>"><?php echo htmlspecialchars(ucfirst($reservation['status'])); ?></span></p>
+      <?php endif; ?>
+      <p><strong>Restaurant:</strong> <?php echo htmlspecialchars(($reservation ? $reservation['restaurant_name'] : $restaurant['name']) ?? 'Unknown'); ?></p>
+      <p><strong>Location:</strong> <?php echo htmlspecialchars(($reservation ? $reservation['location'] : $restaurant['location']) ?? 'N/A'); ?></p>
+      <p><strong>Phone:</strong> <?php echo htmlspecialchars(($reservation ? $reservation['phone_number'] : $restaurant['phone_number']) ?? 'N/A'); ?></p>
+      <?php if ($reservation): ?>
+        <p><strong>Description:</strong> <?php echo htmlspecialchars($reservation['description'] ?? 'N/A'); ?></p>
+        <p><strong>Cuisine Type:</strong> <?php echo htmlspecialchars($reservation['cuisine_type'] ?? 'N/A'); ?></p>
+      <?php endif; ?>
+      <p><strong>Date:</strong> <?php echo htmlspecialchars($reservation ? $reservation['reservation_date'] : $_SESSION['reservation_date']); ?></p>
       <p><strong>Time:</strong> <?php echo htmlspecialchars($display_time); ?></p>
-      
+      <p><strong>Number of People:</strong> <?php echo htmlspecialchars($reservation ? $reservation['number_of_people'] : $_SESSION['number_of_people']); ?></p>
+      <p><strong>Dietary Needs:</strong> <?php echo htmlspecialchars($reservation ? $reservation['dietary_needs'] : $_SESSION['dietary_needs']); ?></p>
+      <p><strong>Parking Required:</strong> <?php echo ($reservation ? $reservation['parking_required'] : $_SESSION['parking_required']) ? 'Yes' : 'No'; ?></p>
+      <p><strong>Discount Type:</strong> <?php echo htmlspecialchars($reservation ? $reservation['discount_type'] : $_SESSION['discount_type']); ?></p>
+      <?php if ($reservation && $reservation['total_amount']): ?>
+        <p><strong>Total Amount:</strong> ₱<?php echo number_format($reservation['total_amount'], 2); ?></p>
+        <p><strong>Payment Method:</strong> <?php echo htmlspecialchars($reservation['method_of_payment']); ?></p>
+      <?php endif; ?>
     </div>
 
-    <form action="menu.php" method="POST">
+    <?php if ($reservation): ?>
       <div class="buttons">
-        <button type="button" onclick="window.location.href='reservation.php'">Back</button>
-        <button type="submit">Next</button>
+        <button type="button" onclick="window.location.href='my_reservations.php'">Back to My Reservations</button>
       </div>
-    </form>
+    <?php else: ?>
+      <form action="menu.php" method="POST">
+        <div class="buttons">
+          <button type="button" onclick="window.location.href='reservation.php'">Back</button>
+          <button type="submit">Next</button>
+        </div>
+      </form>
+    <?php endif; ?>
   </div>
 </body>
 </html>

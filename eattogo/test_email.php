@@ -16,7 +16,7 @@ try {
     $mail->Port       = 587;
 
     //Recipients
-    $mail->setFrom('no-reply@eattogo.com', 'Eat To Go');
+    $mail->setFrom('helinxml@gmail.com', 'Eat To Go');
     $mail->addAddress('helinxml@gmail.com'); // Send to yourself for testing
 
     // Content
